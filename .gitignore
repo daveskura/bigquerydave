@@ -1,0 +1,26 @@
+# Data files made by the load modules (the made-up samples are the exception)
+*.csv
+*.tsv
+!examples/bq_csv_external_table/samplelog_*.csv
+
+# Saved connections, query logs and local databases
+.schemawiz_config*
+.querylog
+.pwd
+local_sqlite_db
+*.db
+
+# Secrets, such as Google service account keys
+.env
+.env.*
+*.json
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.venv/
+
+# Python build artefacts
+build/
+dist/
+*.egg-info/

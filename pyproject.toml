@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bigquerydave_package"
+version = "2.0.0"
+description = "A simple Python wrapper for BigQuery: estimate query costs, and list projects, datasets, tables, buckets and who has access."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "google-api-python-client >= 2.0",
+    "google-auth >= 2.0",
+    "google-cloud-bigquery >= 3.4.1",
+    "google-cloud-resource-manager >= 1.8",
+    "google-cloud-storage >= 2.7",
+]
+authors = [
+    { name = "Dave Skura", email = "dskura@gmail.com" },
+]
+keywords = ["bigquery", "google cloud", "gcp", "sql", "cost", "database"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: OS Independent",
+    "Topic :: Database",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.optional-dependencies]
+inventory = ["schemawizard_package >= 2.6.1"]
+
+[project.urls]
+Homepage = "https://github.com/daveskura/bigquerydave"
+Changelog = "https://github.com/daveskura/bigquerydave/blob/main/CHANGELOG.md"
+"Author LinkedIn" = "https://www.linkedin.com/in/daveskura"
+
+# Only ship the code: no lessons, examples or data files.
+[tool.hatch.build.targets.wheel]
+only-include = ["src/bigquerydave_package"]
+exclude = ["*.csv", "*.tsv", ".*"]
+sources = ["src"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/bigquerydave_package",
+    "tests/test_bigquerydave.py",
+    "CHANGELOG.md",
+]
+exclude = ["*.csv", "*.tsv", ".schemawiz_config*", ".querylog", "local_sqlite_db"]

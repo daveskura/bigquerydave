@@ -1,0 +1,2 @@
+
+gsutil mv *.csv gs://my-gcp-bucket/FileAudit

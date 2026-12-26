@@ -1,0 +1,2 @@
+bq query --nouse_legacy_sql --format=csv "SELECT * FROM my-project.mydataset.logs" > logs.csv
+

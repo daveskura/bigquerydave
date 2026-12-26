@@ -1,0 +1,19 @@
+query byte scan charges, on demand (check https://cloud.google.com/bigquery/pricing):
+	$6.25 per TiB
+	first 1 TiB each month is free
+	10 MB minimum per table read
+
+Google Console: https://console.cloud.google.com/welcome?project=my-project
+
+Enable billing in GCP for buckets
+
+CREATE a project in cloud console:my-project
+
+CREATE a bucket: my-gcp-bucket
+
+Install Google Cloud CLI including gsutil: https://cloud.google.com/storage/docs/gsutil_install
+
+	https://cloud.google.com/sdk/docs
+	https://cloud.google.com/sdk/docs/install
+
+
