@@ -18,22 +18,32 @@ class bqtabledefs:
 		self.filename = 'bqcolumns.csv'
 		self.tablename = 'bqcolumns'
 
-	def get_columns(self,project,dataset,tablename):
-		"""Return a list of (field name, field type, sample value)."""
+
+	def get_columns(self, project, dataset, tablename, include_sample_data=False):
+		"""Return column names and types, with sample values only when explicitly requested."""
 		client = bigquery.Client(project=project)
 		table_id = project + '.' + dataset + '.' + tablename
 		schema = client.get_table(table_id).schema
 
-		sample = []
-		try:
-			for row in client.list_rows(table_id, max_results=1):
-				sample = list(row.values())
-		except Exception:	# views and external tables have columns but can't be read this way
-			pass
+		sample = {}
 
-		return [(field.name, field.field_type, sample[i] if i < len(sample) else None) for i, field in enumerate(schema)]
+		if include_sample_data:
+			try:
+				for row in client.list_rows(table_id, max_results=1):
+					sample = {
+						field.name: row[field.name]
+						for field in schema
+					}
+					break
+			except Exception as e:
+				print('Could not retrieve sample data from ' + table_id + ': ' + str(e))
 
-	def get_bq_tabledef(self,project_id,dataset_id='',tablename='',appendtofile=False):
+		return [
+			(field.name, field.field_type, sample.get(field.name))
+			for field in schema
+		]
+
+	def get_bq_tabledef(self, project_id, dataset_id='', tablename='', appendtofile=False, include_sample_data=False):
 		db = inventory.get_db()
 		sql = "SELECT project_id,dataset_id,table_id FROM bqtables WHERE table_id <> 'none' AND project_id = " + inventory.sql_text(project_id)
 		if dataset_id != '':
@@ -51,7 +61,7 @@ class bqtabledefs:
 		with inventory.open_file(self.filename,headings,appendtofile) as f:
 			for names in tables:
 				try:
-					columns = self.get_columns(*names)
+					columns = self.get_columns(*names, include_sample_data=include_sample_data)
 				except Exception as e:
 					print('.'.join(names) + ': ' + str(e))
 					f.write(bqd.tsv_line(list(names) + ['None','None','']))
@@ -66,11 +76,23 @@ class bqtabledefs:
 	def load_table(self):
 		inventory.load_table(self.filename,self.tablename)
 
+
 def ask(appendtofile):
 	project_id = input('project : ')
 	dataset_id = input('dataset (Enter for all) : ')
 	tablename = input('tablename (Enter for all) : ')
-	bqtabledefs().get_bq_tabledef(project_id,dataset_id,tablename,appendtofile)
+	include_sample_data = input(
+		'Include one real sample value per column? y/n [n]: '
+	).strip().upper() == 'Y'
+
+	bqtabledefs().get_bq_tabledef(
+		project_id,
+		dataset_id,
+		tablename,
+		appendtofile,
+		include_sample_data
+	)
+
 
 if __name__ == '__main__':
 	inventory.menu([

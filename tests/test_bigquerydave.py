@@ -44,12 +44,49 @@ class FakeProjects:
 		page = self.pages.index(previous_response) + 1
 		return Call(self.pages[page]) if page < len(self.pages) else None
 
-	def getIamPolicy(self,resource,body):
+
+	def getIamPolicy(self, resource, body):
+		FakeProjects.last_iam_policy_request = body
 		if resource == 'proj-b':
 			return Call(Exception('denied'))
-		return Call({'bindings': [
-			{'role': 'roles/bigquery.admin', 'members': ['user:a@example.com', 'serviceAccount:x@example.com']},
-			{'role': 'roles/viewer', 'members': ['user:v@example.com']}]})
+
+		return Call({
+			'bindings': [
+				{
+					'role': 'roles/owner',
+					'members': ['user:owner@example.com']
+				},
+				{
+								'role': 'roles/bigquery.admin',
+								'members': [
+												'user:a@example.com',
+												'serviceAccount:x@example.com'
+								]
+				},
+				{
+								'role': 'roles/bigquery.admin',
+								'members': ['user:conditional-admin@example.com'],
+								'condition': {
+												'title': 'temporary-admin',
+												'expression': 'request.time < timestamp("2027-01-01T00:00:00Z")',
+												'description': 'Temporary admin access'
+								}
+				},
+				{
+					'role': 'roles/viewer',
+					'members': ['user:v@example.com']
+				},
+				{
+					'role': 'roles/viewer',
+					'members': ['user:c@example.com'],
+					'condition': {
+						'title': 'temporary-access',
+						'expression': 'request.time < timestamp("2027-01-01T00:00:00Z")',
+						'description': 'Temporary access'
+					}
+				}
+			]
+		})
 
 	def getAncestry(self,projectId):
 		if projectId == 'proj-b':
@@ -131,6 +168,15 @@ class FakeSchemawiz:
 	def does_table_exist(self,tablename):
 		return self.db.execute('SELECT count(*) FROM sqlite_master WHERE name = ?',(tablename,)).fetchone()[0] > 0
 
+	def split_table_name(self,tablename):
+		parts = tablename.split('.',1)
+		return ('main',parts[0]) if len(parts) == 1 else tuple(parts)
+
+	def getfielddefs(self,schema,tablename):
+		return [
+						NS(column_name=row[1])
+						for row in self.db.execute('PRAGMA table_info(' + tablename + ')').fetchall()
+		]
 	def createload_postgres_from_csv(self,filename,tablename):
 		with open(filename) as f:
 			rows = [line.rstrip('\n').split('\t') for line in f]
@@ -175,6 +221,16 @@ class Base(unittest.TestCase):
 		return self.db.execute('SELECT * FROM ' + tablename).fetchall()
 
 class TestShow(Base):
+	def test_iam_requests_policy_version_3(self):
+		service = FakeService()
+
+		bqd.get_policy_bindings(service, 'proj-a')
+
+		self.assertEqual(
+			FakeProjects.last_iam_policy_request,
+			{'options': {'requestedPolicyVersion': 3}}
+		)
+
 	def test_estimate(self):
 		self.assertEqual(bigquerydave.bq().estimate_query('SELECT 1','p.d'),123)
 		self.assertEqual(FakeBigQuery.last[1].default_dataset.dataset_id,'d')
@@ -224,11 +280,27 @@ class TestShow(Base):
 		showbucketacl.bucketaclshow('doit')
 		self.assertIn('OWNER: user-a',self.out.getvalue())
 
+
 	def test_iam(self):
-		self.answers('1','y','')
+		self.answers('1', 'y', '')
 		showiam.iamshow('doit')
-		with open('proj-a_iam.tsv') as f:
-			self.assertEqual(len(f.readlines()),4)
+
+		with open('proj-a_iam.tsv', encoding='utf-8') as f:
+			report = f.read()
+
+		lines = report.splitlines()
+
+		self.assertEqual(lines[0], 'role\tmembers\tcondition')
+		self.assertEqual(len(lines), 7)
+		self.assertIn('roles/owner\tuser:owner@example.com\t', report)
+		self.assertIn('roles/bigquery.admin\tuser:a@example.com\t', report)
+		self.assertIn('roles/viewer\tuser:v@example.com\t', report)
+		self.assertIn(
+			'roles/viewer\tuser:c@example.com\t'
+			'request.time < timestamp("2027-01-01T00:00:00Z")',
+			report
+		)
+
 
 	def test_org_and_folder(self):
 		self.assertEqual(showorg.gcp_project_ancestry().get_project_ancestry('proj-a'),'project\tproj-a\nfolder\t77\n')
@@ -278,15 +350,34 @@ class TestLoad(Base):
 		tables.load_table()
 		self.assertEqual(len(self.rows('bqtables')),2)
 
+
 		columns = loadbqtabledef.bqtabledefs()
-		columns.get_bq_tabledef('proj-a',appendtofile=True)
+
+		# Default: collect schema only, without real sample values.
+		columns.get_bq_tabledef('proj-a', appendtofile=True)
 		columns.load_table()
-		columns.get_bq_tabledef('proj-a','ds1','t1',True)
-		columns.load_table()
-		self.assertEqual(self.rows('bqcolumns'),[
-			('proj-a','ds1','t1','id','INTEGER','1'), ('proj-a','ds1','t1','note','STRING','has tab'),
-			('proj-a','ds1','v1','id','INTEGER',''), ('proj-a','ds1','v1','note','STRING','')])
+
+		self.assertEqual(self.rows('bqcolumns'), [
+			('proj-a', 'ds1', 't1', 'id', 'INTEGER', ''),
+			('proj-a', 'ds1', 't1', 'note', 'STRING', ''),
+			('proj-a', 'ds1', 'v1', 'id', 'INTEGER', ''),
+			('proj-a', 'ds1', 'v1', 'note', 'STRING', '')
+		])
+
+		# Explicit opt-in: sample values are retrieved when requested.
+		columns.get_bq_tabledef(
+			'proj-a', 'ds1', 't1',
+			appendtofile=False,
+			include_sample_data=True
+		)
+
+		self.assertEqual(
+			columns.get_columns('proj-a', 'ds1', 't1', include_sample_data=True),
+			[('id', 'INTEGER', 1), ('note', 'STRING', 'has\ttab')]
+		)
+
 		columns.get_bq_tabledef("o'brien")
+
 
 	def test_buckets(self):
 		buckets = loadgcsbuckets.projectbuckets()
@@ -306,14 +397,51 @@ class TestLoad(Base):
 		self.assertEqual(self.rows('gcsbuckets'),[('proj-a','locked','no file access','',''),
 			('proj-a','open','STANDARD','f.csv','9'), ('proj-b','no buckets','','','')])
 
+	def test_table_columns_do_not_fetch_sample_data_by_default(self):
+		columns = loadbqtabledef.bqtabledefs()
+
+		with mock.patch.object(FakeBigQuery, 'list_rows') as list_rows:
+						result = columns.get_columns('proj-a', 'ds1', 't1')
+
+		self.assertEqual(
+			result,
+			[('id', 'INTEGER', None), ('note', 'STRING', None)]
+		)
+		list_rows.assert_not_called()
+
+	def test_admins_rejects_old_table_schema(self):
+		self.db.execute(
+						'CREATE TABLE bqadmins (project_id TEXT, role TEXT, members TEXT)'
+		)
+		self.db.execute(
+						"INSERT INTO bqadmins VALUES ('existing-project', 'roles/owner', 'user:existing@example.com')"
+		)
+
+		with open('admins.tsv', 'w', encoding='utf-8') as f:
+						f.write('project_id\trole\tmembers\tcondition\n')
+						f.write('new-project\troles/owner\tuser:new@example.com\t\n')
+
+		inventory.load_table('admins.tsv', 'bqadmins')
+
+		self.assertEqual(
+						self.rows('bqadmins'),
+						[('existing-project', 'roles/owner', 'user:existing@example.com')]
+		)
+		self.assertIn('outdated schema', self.out.getvalue())
+
 	def test_admins(self):
 		admins = loadprojadmins.gcpowners()
 		admins.loadprojadmins(True)
 		admins.load_table()
 		admins.loadprojadmins(True)
 		admins.load_table()
-		self.assertEqual(self.rows('bqadmins'),[('proj-a','roles/bigquery.admin','user:a@example.com'),
-			('proj-b','The caller does not have permission','')])
+		self.assertEqual(self.rows('bqadmins'), [
+						('proj-a', 'roles/owner', 'user:owner@example.com', ''),
+						('proj-a', 'roles/bigquery.admin', 'user:a@example.com', ''),
+						('proj-a', 'roles/bigquery.admin', 'user:conditional-admin@example.com',
+						 'request.time < timestamp("2027-01-01T00:00:00Z")'),
+						('proj-b', 'The caller does not have permission', '', '')
+		])
 
 	def test_menu(self):
 		picked = []
