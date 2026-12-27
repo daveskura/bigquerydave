@@ -21,7 +21,8 @@ class gcsbuckets(loadgcsbuckets.projectbuckets):
 		try:
 			buckets = list(storage.Client(project=projectid).list_buckets())
 		except Exception as e:
-			print(str(e))
+			if not bqd.show_error(projectid,e):
+				return ''
 			return bqd.tsv_line([projectid,'no bucket access','','',''])
 
 		if not buckets:
@@ -33,7 +34,8 @@ class gcsbuckets(loadgcsbuckets.projectbuckets):
 				for blob in bucket.list_blobs():
 					content += bqd.tsv_line([projectid,bucket.name,blob.storage_class,blob.name,blob.size])
 			except Exception as e:
-				print(bucket.name + ': ' + str(e))
+				if not bqd.show_error(projectid + ' (stopped at bucket ' + bucket.name + ')',e):
+					return ''
 				content += bqd.tsv_line([projectid,bucket.name,'no file access','',''])
 
 		return content or bqd.tsv_line([projectid,'no files','','',''])

@@ -21,7 +21,8 @@ class gcpdatasets:
 		try:
 			datasets = [dataset.dataset_id for dataset in bigquery.Client(project=project_id).list_datasets()]
 		except Exception as e:
-			print(str(e))
+			if not bqd.show_error(project_id,e):
+				return ''
 			datasets = ['has not enabled BigQuery.']
 
 		return ''.join([bqd.tsv_line([project_id,dataset]) for dataset in datasets or ['no datasets']])

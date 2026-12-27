@@ -64,6 +64,27 @@ def get_ancestry(service, project_id):
 	return [(a['resourceId']['type'], a['resourceId']['id']) for a in details.get('ancestor', [])]
 
 
+def no_access(error):
+	"""True when Google refused the request, so asking again won't help.
+
+	False for anything that may pass, such as a lost connection or too many requests.
+	"""
+	code = getattr(error,'code',None) or getattr(getattr(error,'resp',None),'status',None)
+	try:
+		refused = int(code) in (400,403,404)
+	except (TypeError,ValueError):
+		return False
+	reason = str(error).lower().replace(' ','')
+	return refused and 'ratelimitexceeded' not in reason and 'quotaexceeded' not in reason
+
+def show_error(name,error):
+	"""Print an error, and say so when the item is left out of the file.  Returns True when it was refused for good."""
+	print(str(error))
+	if no_access(error):
+		return True
+	print(name + ' was not saved. Use the missing only choice to try it again.')
+	return False
+
 def tsv_line(values):
 	"""Join values with tabs. Tabs and line breaks inside a value become spaces, and None is blank."""
 	return '\t'.join(['' if v is None else ' '.join(str(v).split()) for v in values]) + '\n'

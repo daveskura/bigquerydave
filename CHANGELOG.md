@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A project, dataset or bucket that fails because of a lost connection or too many requests is left out of the file, so "missing only" tries it again. Before, it was saved as having no access or no BigQuery.
+
 ## 2.0.0
 
 The first release since 1.0.1, which has been removed from PyPI.

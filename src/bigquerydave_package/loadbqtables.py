@@ -19,7 +19,8 @@ class bqtables:
 		try:
 			content = showbqtables.bqtables().get_bq_tables(project_id,dataset_id)
 		except Exception as e:
-			print(str(e))
+			if not bqd.show_error(project_id + '.' + dataset_id,e):
+				return ''
 
 		return content or bqd.tsv_line([project_id,dataset_id,'none'] + [''] * (len(showbqtables.HEADINGS) - 3))
 

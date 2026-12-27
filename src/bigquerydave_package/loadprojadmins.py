@@ -21,7 +21,8 @@ class gcpowners:
                 try:
                         bindings = bqd.get_policy_bindings(service, project_id)
                 except Exception as e:
-                        print(str(e))
+                        if not bqd.show_error(project_id, e):
+                                return ''
                         return bqd.tsv_line([
                                 project_id,
                                 'The caller does not have permission',

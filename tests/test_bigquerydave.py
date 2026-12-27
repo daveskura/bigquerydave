@@ -48,7 +48,7 @@ class FakeProjects:
 	def getIamPolicy(self, resource, body):
 		FakeProjects.last_iam_policy_request = body
 		if resource == 'proj-b':
-			return Call(Exception('denied'))
+			return Call(Refused('denied'))
 
 		return Call({
 			'bindings': [
@@ -97,6 +97,9 @@ class FakeService:
 	def projects(self):
 		return FakeProjects()
 
+class Refused(Exception):
+	code = 403
+
 class FakeBigQuery:
 	def __init__(self,project=None):
 		self.project = project or 'my-default'
@@ -108,7 +111,7 @@ class FakeBigQuery:
 
 	def list_datasets(self):
 		if self.project == 'proj-b':
-			raise Exception('not enabled')
+			raise Refused('not enabled')
 		return [NS(project=self.project,dataset_id='ds1')]
 
 	def get_dataset(self,dataset_id):
@@ -137,7 +140,7 @@ class FakeBucket:
 
 	def list_blobs(self):
 		if self.broken:
-			raise Exception('denied')
+			raise Refused('denied')
 		return [NS(name='f.csv',size=9,storage_class='STANDARD')]
 
 class FakeStorage:
@@ -378,6 +381,18 @@ class TestLoad(Base):
 
 		columns.get_bq_tabledef("o'brien")
 
+
+	def test_passing_errors_are_not_saved(self):
+		class TooMany(Exception):
+			code = 429
+		class Slow(Exception):
+			code = 403
+		for error in (ConnectionError('no network'),TooMany('slow down'),Slow('rateLimitExceeded')):
+			self.assertFalse(bqd.no_access(error),error)
+			with mock.patch.object(FakeBigQuery,'list_datasets',side_effect=error), mock.patch.object(FakeBigQuery,'list_tables',side_effect=error):
+				self.assertEqual(loadbqdatasets.gcpdatasets().get_datasets('proj-a'),'')
+				self.assertEqual(loadbqtables.bqtables().get_bq_tables('proj-a','ds1'),'')
+		self.assertIn('proj-a was not saved',self.out.getvalue())
 
 	def test_buckets(self):
 		buckets = loadgcsbuckets.projectbuckets()

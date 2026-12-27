@@ -23,7 +23,8 @@ class projectbuckets:
 		try:
 			buckets = [bucket.name for bucket in storage.Client(project=projectid).list_buckets()]
 		except Exception as e:
-			print(str(e))
+			if not bqd.show_error(projectid,e):
+				return ''
 			buckets = ['no bucket access']
 
 		return ''.join([bqd.tsv_line([projectid,bucket]) for bucket in buckets or ['no buckets']])
