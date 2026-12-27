@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bigquerydave_package"
-version = "2.0.0"
+version = "2.0.1"
 description = "A simple Python wrapper for BigQuery: estimate query costs, and list projects, datasets, tables, buckets and who has access."
 readme = "README.md"
 requires-python = ">=3.10"
